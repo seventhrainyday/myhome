@@ -167,7 +167,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (_colorRaf) return;
                 const step = () => {
                     advanceColor();
-                    if (!running && onScreen) drawBars(idleLevels, 0.75);
+                    if (!running && onScreen) drawBars(idleLevels, 0.45);
                     if (_colorT < 1) _colorRaf = requestAnimationFrame(step);
                     else _colorRaf = 0;
                 };
@@ -237,7 +237,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     onScreen = entries[0].isIntersecting;
                     this._musicVisible = onScreen;
                     if (onScreen && running && !rafId) rafId = requestAnimationFrame(frame);
-                    if (onScreen && !running) drawBars(idleLevels, 0.75);
+                    if (onScreen && !running) drawBars(idleLevels, 0.45);
                 }, { threshold: 0 });
                 io.observe(canvas);
             }
@@ -263,19 +263,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 running = false;
                 cancelAnimationFrame(rafId);
                 rafId = 0;
-                if (onScreen) drawBars(idleLevels, 0.75);
+                if (onScreen) drawBars(idleLevels, 0.45);
             };
 
             fit();
-            drawBars(idleLevels, 0.75);
+            drawBars(idleLevels, 0.45);
             window.addEventListener('resize', () => {
                 fit();
-                if (!running) drawBars(idleLevels, 0.75);
+                if (!running) drawBars(idleLevels, 0.45);
             });
             audio.addEventListener('play', start);
             audio.addEventListener('pause', stop);
             audio.addEventListener('ended', stop);
-            audio.addEventListener('seeked', () => { if (!running) drawBars(idleLevels, 0.75); });
+            audio.addEventListener('seeked', () => { if (!running) drawBars(idleLevels, 0.45); });
 
             // 纯暗 ↔ 纯白切换后，用 300ms 颜色插值把静态声纹平滑过渡到新对比色
             window.addEventListener('themechange', () => {
