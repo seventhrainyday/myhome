@@ -3184,3 +3184,10 @@ html[data-theme] .glass-dock .control-btn:hover {
   pointer-events: none;
 }
 .vinyl-record .track-cover { position: relative; z-index: 1; }
+
+/* 8) 天气图标：用 Font Awesome 替换 emoji，与状态条其他图标一致 */
+.stat-item .weather-icon {
+  width: auto !important;
+  margin-right: 0.3em;
+  opacity: 0.9 !important;
+}

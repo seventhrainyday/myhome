@@ -930,9 +930,9 @@ document.addEventListener("DOMContentLoaded", () => {
             let weatherSuffix = '';
             const wd = this.weatherData;
             if (wd && !wd.error && wd.weatherCode != null) {
-                weatherSuffix = `${this.weatherEmoji(wd.weatherCode, wd.isDay)} ${this.weatherDesc(wd.weatherCode, this.currentLang)}，`;
+                weatherSuffix = `${this.weatherIcon(wd.weatherCode, wd.isDay)} ${this.weatherDesc(wd.weatherCode, this.currentLang)}，`;
             } else {
-                weatherSuffix = '🌿 ';
+                weatherSuffix = '<i class="fa-solid fa-leaf weather-icon" aria-hidden="true"></i> ';
             }
 
             // 静态部分（图标/问候/天气）不变时，每秒只更新时间数字，避免重建整块 DOM
@@ -1003,19 +1003,21 @@ document.addEventListener("DOMContentLoaded", () => {
             return m[k];
         },
 
-        // WMO 天气代码 → emoji 图标
-        weatherEmoji(code, isDay) {
+        // WMO 天气代码 → Font Awesome 线性图标（与站点其他图标统一，跨平台不会因缺 emoji 字体变方框）
+        weatherIcon(code, isDay) {
             const c = code == null ? -1 : code;
-            if (c === 0) return isDay ? '☀️' : '🌙';
-            if (c <= 2) return '⛅';
-            if (c === 3) return '☁️';
-            if (c === 45 || c === 48) return '🌫️';
-            if (c >= 51 && c <= 57) return '🌦️';
-            if (c >= 61 && c <= 67) return '🌧️';
-            if (c >= 71 && c <= 77) return '❄️';
-            if (c >= 80 && c <= 86) return '🌧️';
-            if (c >= 95 && c <= 99) return '⛈️';
-            return '🌡️';
+            let name;
+            if (c === 0) name = isDay ? 'fa-sun' : 'fa-moon';
+            else if (c <= 2) name = isDay ? 'fa-cloud-sun' : 'fa-cloud-moon';
+            else if (c === 3) name = 'fa-cloud';
+            else if (c === 45 || c === 48) name = 'fa-smog';
+            else if (c >= 51 && c <= 57) name = 'fa-cloud-rain';
+            else if (c >= 61 && c <= 67) name = 'fa-cloud-showers-heavy';
+            else if (c >= 71 && c <= 77) name = 'fa-snowflake';
+            else if (c >= 80 && c <= 86) name = 'fa-cloud-showers-heavy';
+            else if (c >= 95 && c <= 99) name = 'fa-cloud-bolt';
+            else name = 'fa-temperature-half';
+            return `<i class="fa-solid ${name} weather-icon" aria-hidden="true"></i>`;
         },
 
         async fetchGeoData() {
@@ -1079,7 +1081,7 @@ document.addEventListener("DOMContentLoaded", () => {
             el.style.display = '';
             el.classList.remove('is-fallback');
             const w = this.weatherData;
-            const icon = this.weatherEmoji(w.weatherCode, w.isDay);
+            const icon = this.weatherIcon(w.weatherCode, w.isDay);
             const desc = this.weatherDesc(w.weatherCode, this.currentLang);
             el.innerHTML = `<span style="margin-right:8px">${icon}</span> ${dict.weatherPrefix}: ${desc}, ${Math.round(w.temp)}°C`;
         },
