@@ -25,14 +25,14 @@
             } catch (e) { /* ignore */ }
         })();
     </script>
-    <meta name="description" content="示例用户的个人主页，展示个人简介、社交链接和兴趣爱好。">
-    <meta name="keywords" content="示例用户, 个人主页, 社交媒体, 音乐播放器">
+    <meta name="description" content="你的名字的个人主页，展示个人简介、社交链接和兴趣爱好。">
+    <meta name="keywords" content="你的名字, 个人主页, 社交媒体, 音乐播放器">
 		
     <meta property="og:type" content="website">
-    <meta property="og:title" content="示例用户 | 动态交互式个人主页">
+    <meta property="og:title" content="你的名字 | 动态交互式个人主页">
     <meta property="og:description" content="在线听音乐、了解我的爱好">
     <meta property="og:url" content="https://www.yutian.me/">
-    <meta property="og:image" content="https://www.yutian.me/touxiang.PNG">
+    <meta property="og:image" content="https://www.yutian.me/touxiang.webp">
     
     <script type="application/ld+json">
     {
@@ -42,16 +42,16 @@
           "@type": "ProfilePage",
           "@id": "https://www.yutian.me/#webpage",
           "url": "https://www.yutian.me/",
-          "name": "示例用户 | 动态交互式个人主页",
+          "name": "你的名字 | 动态交互式个人主页",
           "description": "在线听音乐、了解我的爱好",
           "inLanguage": "zh-CN"
         },
         {
           "@type": "Person",
           "@id": "https://www.yutian.me/#person",
-          "name": "示例用户",
+          "name": "你的名字",
           "url": "https://www.yutian.me/",
-          "image": "https://www.yutian.me/touxiang.PNG",
+          "image": "https://www.yutian.me/touxiang.webp",
           "email": "example@example.com",
           "mainEntityOfPage": {
             "@id": "https://www.yutian.me/#webpage"
@@ -61,7 +61,7 @@
     }
     </script>
 
-    <title>示例用户 | 动态交互式个人主页 - 在线听音乐、了解我的爱好</title>
+    <title>你的名字 | 动态交互式个人主页 - 在线听音乐、了解我的爱好</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -86,9 +86,12 @@
     </style>
 
     <!-- 带版本号，避免浏览器/CDN 继续用旧样式（改版后不刷新就会错位） -->
-    <link rel="stylesheet" href="style.css?v=20261216c">
+    <link rel="stylesheet" href="style.css?v=20261222d">
 </head>
 <body>
+    <!-- 微氛围层：暗色径向光晕 + 极细噪点（位于页面底之上、主内容之下） -->
+    <div class="ambient" aria-hidden="true"></div>
+
     <!-- 无 JS / 脚本报错兜底：别让加载动画把整页挡住 -->
     <noscript>
         <style>
@@ -102,8 +105,8 @@
         <div class="loader-panel loader-left"></div>
         <div class="loader-panel loader-right"></div>
         <div class="loader-center">
-            <div class="loader-avatar-wrap"><img src="touxiang.PNG" alt="" class="loader-avatar"></div>
-            <div class="loader-name">示例用户</div>
+            <div class="loader-avatar-wrap"><img src="touxiang.webp" alt="" class="loader-avatar"></div>
+            <div class="loader-name">你的名字</div>
             <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
             <div class="loader-pct" id="loaderPct">0%</div>
         </div>
@@ -111,9 +114,9 @@
 
     <!-- 顶部工具条：品牌字标 / 主导航 / 功能按钮，滚动时收成一条发丝线 -->
     <header class="top-bar" id="topBar">
-        <a class="brand" href="#profile" aria-label="示例用户 · 回到顶部">
-            <span class="brand-cn">示例用户</span>
-            <span class="brand-en">EXAMPLE</span>
+        <a class="brand" href="#profile" aria-label="你的名字 · 回到顶部">
+            <span class="brand-cn">你的名字</span>
+            <span class="brand-en">YOUR NAME</span>
         </a>
 
         <nav class="top-nav" id="topNav" aria-label="主导航">
@@ -126,7 +129,15 @@
         <div class="glass-dock controls">
             <button id="menu-btn" class="control-btn" title="菜单" aria-label="打开菜单" role="button" aria-expanded="false"><i class="fas fa-bars"></i></button>
             <button id="share-btn" class="control-btn" title="分享" aria-label="分享页面" role="button"><i class="fas fa-share-alt"></i></button>
-            <button id="theme-toggle" class="control-btn" title="切换主题" aria-label="切换主题" role="button"><i class="fas fa-sun"></i></button>
+            <div class="theme-switcher">
+                <button id="theme-toggle" class="control-btn" title="切换主题" aria-label="切换主题" aria-haspopup="menu" aria-expanded="false" role="button"><i class="fas fa-sun"></i></button>
+                <div class="lang-menu theme-menu" id="themeMenu" role="menu">
+                    <button data-theme-mode="light" data-key="themeLight" role="menuitem">浅色</button>
+                    <button data-theme-mode="dark" data-key="themeDark" role="menuitem">深色</button>
+                    <button data-theme-mode="system" data-key="themeSystem" role="menuitem">跟随系统</button>
+                    <button data-theme-mode="sun" data-key="themeSun" role="menuitem">日出日落</button>
+                </div>
+            </div>
             <div class="lang-switcher">
                 <button id="langBtn" class="control-btn" aria-label="切换语言" aria-haspopup="menu" aria-expanded="false" role="button"><i class="fas fa-language"></i></button>
                 <div class="lang-menu" id="langMenu" role="menu">
@@ -162,9 +173,9 @@
     <main class="bento-grid">
         <div class="grid-item profile-card" id="profile">
             <div class="avatar-container">
-                <img src="touxiang.PNG" alt="示例用户头像" class="avatar-img" fetchpriority="high" onerror="this.onerror=null;this.src='https://placehold.co/120x120/cccccc/ffffff?text=Avatar';">
+                <img src="touxiang.webp" alt="你的名字头像" class="avatar-img" fetchpriority="high" onerror="this.onerror=null;this.src='https://placehold.co/120x120/cccccc/ffffff?text=Avatar';">
             </div>
-            <h1 class="name fade-text" data-key="name">示例用户</h1>
+            <h1 class="name fade-text" data-key="name">你的名字</h1>
         </div>
 
         <div class="grid-item stats-card">
@@ -233,11 +244,12 @@
             <div class="player-transport">
                 <div class="control-group">
                     <button class="prev-btn" aria-label="上一首" role="button"><i class="fas fa-backward-step"></i></button>
-                    <button class="play-pause-btn" aria-label="播放/暂停" role="button"><i class="fas fa-play"></i></button>
+                    <button class="play-pause-btn" aria-label="播放/暂停" role="button"><i class="fas fa-play pp-icon pp-play"></i><i class="fas fa-pause pp-icon pp-pause"></i></button>
                     <button class="next-btn" aria-label="下一首" role="button"><i class="fas fa-forward-step"></i></button>
                 </div>
                 <div class="transport-tail">
                     <button id="playlist-btn" class="playlist-btn" aria-label="播放列表" aria-expanded="false" role="button" title="播放列表"><i class="fas fa-list-ul"></i></button>
+                    <button id="playmode-btn" class="playmode-btn" aria-label="播放模式" title="播放模式：顺序" role="button" data-mode="order"><i class="fas fa-arrow-right-long" aria-hidden="true"></i></button>
                     <button id="mute-btn" class="mute-btn" aria-label="静音" aria-pressed="false" title="静音" role="button">
                         <i class="fas fa-volume-high" aria-hidden="true"></i>
                     </button>
@@ -364,9 +376,15 @@
 
         <footer class="grid-item footer-card">
             <p class="footer fade-text" data-key="footer">当回忆失去了情感，便成了记忆</p>
+            <div class="social-row" aria-label="社交链接">
+                <a class="social-link" href="https://github.com/xsfnb/myhome" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><i class="fab fa-github" aria-hidden="true"></i></a>
+                <a class="social-link" href="https://x.com/" target="_blank" rel="noopener noreferrer" aria-label="X"><i class="fab fa-x-twitter" aria-hidden="true"></i></a>
+                <a class="social-link" href="mailto:example@example.com" aria-label="Email"><i class="fas fa-envelope" aria-hidden="true"></i></a>
+            </div>
             <p class="footer-copyright">
                 © 2026 <a class="footer-name-link" href="https://github.com/xsfnb/myhome" target="_blank" rel="noopener noreferrer">雨天</a> · 保留所有权利
             </p>
+            <p class="visitor-count" id="visitorCount" aria-live="polite"></p>
         </footer>
     </main>
 
@@ -374,7 +392,11 @@
         <span class="scroll-arrow">⌄</span>
     </div>
 
+    <!-- 拖拽导入：把音频文件拖进页面即可加入播放列表 -->
+    <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+        <div class="drop-overlay-inner" data-key="dropHint">拖入音频文件即可播放</div>
+    </div>
 
-    <script src="script.js?v=20261216c"></script>
+    <script src="script.js?v=20261222d"></script>
 </body>
 </html>

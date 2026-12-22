@@ -76,7 +76,7 @@
 ├── index.html            # 页面结构 + 元信息 + 关键内联样式
 ├── style.css             # 样式（Canvas UI 纯暗/纯白 tokens / Bento / 响应式）
 ├── script.js             # 交互（播放器、解析、主题、i18n、项目墙、滚动）
-├── touxiang.PNG          # 头像
+├── touxiang.webp         # 头像（WebP）
 ├── favicon.png           # 站点图标
 ├── robots.txt            # 爬虫协议
 ├── sitemap.xml           # 站点地图
@@ -121,7 +121,7 @@ playlist: [
 |---|---|
 | 名字 / 邮箱 / 项目链接 | `index.html` 里对应文本，和 `script.js` 里 `initLanguage()` 的 `translations` |
 | 主题与材质 | `style.css` 顶部 `[data-theme="light"]` / `[data-theme="dark"]` 里的 `--canvas-*` tokens（底色、面板、内框、描边、主按钮、图标底） |
-| 头像 / 图标 | `touxiang.PNG`、`favicon.png` |
+| 头像 / 图标 | `touxiang.webp`、`favicon.png` |
 | 歌单 | `script.js` 顶部 `playlist` 数组，音频文件放根目录 |
 | 站点域名 | `index.html` 里所有 `https://www.yutian.me` 与 `sitemap.xml`、`robots.txt` |
 
@@ -221,3 +221,43 @@ The player keeps only a mute toggle (no on-page volume slider); volume is contro
 Demo: <https://www.yutian.me> · License: MIT for code, All Rights Reserved for content (see above).
 
 </details>
+
+---
+
+## 🛠 本 fork 的精修记录（不是原作者的改动）
+
+在原有 Canvas UI 纯黑白框架上做的**质感 / 交互 / 微氛围**打磨，不改变整体风格、不引入依赖。风格方向：**微氛围感风**（暗色极淡径向光晕 + 极细噪点）。
+
+**P0 视觉质感**
+
+- 灰阶三级分层：页面底 → 主面板 → 次级卡片（暗 `#000 → #111 → #0A0A0A`；亮 `#FFF → #F8F8F8 → #F2F2F2`），主面板加极淡内阴影，状态条改用到第三级材质 + 发丝描边。
+- 圆角分级：大卡片 20 / 次级卡片 16 / 小元素 12 / 胶囊 999；支持的浏览器渐进启用 `corner-shape: squircle`。
+- 排版：`Inter` + 中文系统字体栈，大标题 700 / -0.02em，辅助文字字距放宽，开启 kerning/ligature。
+- 主按钮（`.email` / 播放键）补充「实色+描边 → 悬停微亮外发光 → 按压缩放 0.96 + 内阴影」三态物理反馈。
+
+**P1 交互打磨**
+
+- 项目墙：悬停卡片 1.02 轻微放大 + 描边高亮；整行由「硬暂停」改为 `updatePlaybackRate` 平滑减速；触屏端加细滚动条指示。
+- 播放/暂停图标改为双层叠加形变过渡；进度条拖动时手柄放大 1.2 + 填充条微发光。
+- 主题切换：面板颜色 300ms 过渡 + 频谱颜色 300ms 插值渐变（保留圆形揭示）。
+- 加载/兜底：天气、定位失败改成 1px 细线骨架条 + 弱化文案。
+
+**P2 功能增强**
+
+- 播放模式：顺序 / 单曲循环 / 随机（静音键旁的小图标按钮，状态持久化）。
+- 本地文件拖拽导入：把音频文件拖进页面即可构建播放列表并播放（纯前端）。
+- 页脚补充极简社交图标行 + 轻量访客计数（免密钥接口，失败静默隐藏）。
+- 主题模式菜单：浅色 / 深色 / 跟随系统 / **日出日落自动**。
+
+**P3 性能与细节**
+
+- 头像 `touxiang.PNG → touxiang.webp`（392KB → 116KB）；频谱画布本就 DPR 适配 + 30fps 节流。
+- 统一 `:focus-visible` 1px 虚线焦点环（低特异性，不覆盖既有专属焦点样式）。
+
+> 占位名已从「示例用户」改为「你的名字 / Your Name」，方便你搜索替换成自己的信息。`index.html` 里 `https://www.yutian.me` 等域名/链接也请一并改成你自己的。原作者署名与版权声明保留。
+
+### 新增可配置项
+
+- 访客计数接口：`script.js` → `initVisitorCount()` 里的 `https://abacus.jasoncameron.dev/hit/<namespace>/<key>`（改成你自己的命名空间；换接口只需改这一行，失败会自动隐藏）。
+- 播放模式 / 主题模式状态存 `localStorage`：`xsf_play_mode`、`themeMode`。
+

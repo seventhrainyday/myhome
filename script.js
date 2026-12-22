@@ -38,6 +38,8 @@ document.addEventListener("DOMContentLoaded", () => {
             this.initTopNav();
             this.initSpectrum();
             this.initScrollProgress();
+            this.initFileDrop();
+            this.initVisitorCount();
         },
 
         // 顶部工具条：滚动高亮当前板块 + 滚动态（变暗/收起）
@@ -122,15 +124,54 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (next !== bars) { bars = next; idleLevels = buildIdle(next); }
             };
 
-            // --accent 现在随主题反转（暗色白、浅色黑）：缓存一次避免每帧重算样式，
-            // 主题切换时由 applyTheme 派发的 themechange 事件清空缓存并按新颜色重绘。
-            let accentCache = '';
-            const accentColor = () => {
-                if (!accentCache) {
-                    accentCache = getComputedStyle(document.documentElement)
-                        .getPropertyValue('--accent').trim() || '#fafafa';
+            // --accent 随主题反转（暗色白、浅色黑）。缓存 + 主题切换时 300ms 颜色插值，
+            // 避免频谱颜色硬跳（由 applyTheme 派发的 themechange 触发）。
+            const _parseColor = (str) => {
+                const s = String(str || '').trim();
+                if (s[0] === '#') {
+                    let h = s.slice(1);
+                    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+                    const n = parseInt(h, 16);
+                    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
                 }
-                return accentCache;
+                const m = s.match(/rgba?\(([^)]+)\)/);
+                if (m) { const p = m[1].split(',').map(Number); return [p[0] || 0, p[1] || 0, p[2] || 0]; }
+                return [250, 250, 250];
+            };
+            const _rawAccent = () => getComputedStyle(document.documentElement)
+                .getPropertyValue('--accent').trim() || '#fafafa';
+            let _colorCur = _parseColor(_rawAccent());
+            let _colorFrom = _colorCur.slice();
+            let _colorTo = _colorCur.slice();
+            let _colorT = 1, _colorT0 = 0;
+            const COLOR_MS = 300;
+            const _lerp = (a, b, t) => Math.round(a + (b - a) * t);
+            const advanceColor = () => {
+                if (_colorT < 1) {
+                    _colorT = Math.min(1, (performance.now() - _colorT0) / COLOR_MS);
+                    _colorCur = [
+                        _lerp(_colorFrom[0], _colorTo[0], _colorT),
+                        _lerp(_colorFrom[1], _colorTo[1], _colorT),
+                        _lerp(_colorFrom[2], _colorTo[2], _colorT)
+                    ];
+                }
+                return `rgb(${_colorCur[0]}, ${_colorCur[1]}, ${_colorCur[2]})`;
+            };
+            const accentColor = () => advanceColor();
+            let _colorRaf = 0;
+            const setAccentTarget = () => {
+                _colorFrom = _colorCur.slice();
+                _colorTo = _parseColor(_rawAccent());
+                _colorT0 = performance.now();
+                _colorT = 0;
+                if (_colorRaf) return;
+                const step = () => {
+                    advanceColor();
+                    if (!running && onScreen) drawBars(idleLevels, 0.75);
+                    if (_colorT < 1) _colorRaf = requestAnimationFrame(step);
+                    else _colorRaf = 0;
+                };
+                _colorRaf = requestAnimationFrame(step);
             };
 
             const drawBars = (levels, alphaScale) => {
@@ -236,10 +277,9 @@ document.addEventListener("DOMContentLoaded", () => {
             audio.addEventListener('ended', stop);
             audio.addEventListener('seeked', () => { if (!running) drawBars(idleLevels, 0.75); });
 
-            // 纯暗 ↔ 纯白切换后，静态声纹要立刻换成新主题的对比色；播放中由下一帧自然带上新颜色
+            // 纯暗 ↔ 纯白切换后，用 300ms 颜色插值把静态声纹平滑过渡到新对比色
             window.addEventListener('themechange', () => {
-                accentCache = '';
-                if (!running && onScreen) drawBars(idleLevels, 0.75);
+                setAccentTarget();
             });
         },
 
@@ -255,6 +295,76 @@ document.addEventListener("DOMContentLoaded", () => {
             window.addEventListener('scroll', update, { passive: true });
             window.addEventListener('resize', update, { passive: true });
             update();
+        },
+
+        // 轻量访客统计：调用免密钥的 abacus 计数接口，命中一次 +1；失败则静默隐藏
+        initVisitorCount() {
+            const el = document.getElementById('visitorCount');
+            if (!el) return;
+            this._renderVisitor = (n) => {
+                const d = (this.translations && this.translations[this.currentLang]) || {};
+                el.textContent = `${d.visitors || 'Visits'} ${Number(n).toLocaleString()} ${d.visitorUnit || ''}`.trim();
+            };
+            const url = 'https://abacus.jasoncameron.dev/hit/xsfnb-myhome/visits';
+            this.fetchWithTimeout(url, 5000)
+                .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+                .then(data => {
+                    const n = data && (data.value != null ? data.value : data.count);
+                    if (typeof n === 'number' && isFinite(n)) { this._visitorCount = n; this._renderVisitor(n); }
+                    else el.style.display = 'none';
+                })
+                .catch(() => { el.style.display = 'none'; });
+        },
+
+        // 本地文件拖拽导入：把音频文件拖进页面即可构建播放列表并播放（纯前端）
+        initFileDrop() {
+            const overlay = document.getElementById('dropOverlay');
+            if (!overlay) return;
+            const AUDIO_RE = /\.(mp3|flac|wav|m4a|ogg|aac|opus)$/i;
+            const hasFiles = (e) => {
+                const dt = e.dataTransfer;
+                if (!dt || !dt.types) return false;
+                return Array.from(dt.types).includes('Files');
+            };
+            let depth = 0;
+            const hide = () => { depth = 0; overlay.classList.remove('show'); overlay.setAttribute('aria-hidden', 'true'); };
+
+            window.addEventListener('dragenter', (e) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                depth++;
+                overlay.classList.add('show');
+                overlay.setAttribute('aria-hidden', 'false');
+            });
+            window.addEventListener('dragover', (e) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* ignore */ }
+            });
+            window.addEventListener('dragleave', (e) => {
+                if (!hasFiles(e)) return;
+                depth = Math.max(0, depth - 1);
+                if (depth === 0) hide();
+            });
+            window.addEventListener('drop', (e) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                hide();
+                const files = Array.from(e.dataTransfer.files || []).filter(f =>
+                    (f.type && f.type.startsWith('audio/')) || AUDIO_RE.test(f.name));
+                if (!files.length) return;
+                const tracks = files.map(f => ({
+                    src: URL.createObjectURL(f),
+                    title: f.name.replace(/\.[^.]+$/, '').replace(/\s*-\s*/, ' - ')
+                }));
+                this.playlist = tracks;
+                this.currentTrackIndex = 0;
+                this.metaCache = {};
+                if (this.updatePlaylistUI) this.updatePlaylistUI();
+                this.loadTrack(0);
+                const audio = document.getElementById('bg-music');
+                if (audio) audio.play().catch(() => {});
+            });
         },
 
         // ========== 空间交互引擎 ==========
@@ -426,6 +536,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
             marquee.classList.add('is-ready');
 
+            // 悬停整行：不硬暂停，而是把动画播放速率平滑降下来（手感更自然）。
+            // 由 CSS 保持 animation-play-state: running，再配合 updatePlaybackRate。
+            if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+                marquee.querySelectorAll('.project-marquee-row').forEach(row => {
+                    const track = row.querySelector('.project-marquee-track');
+                    if (!track || typeof track.getAnimations !== 'function') return;
+                    const setRate = (rate) => {
+                        track.getAnimations().forEach(anim => {
+                            if (anim.animationName && anim.animationName !== 'project-marquee-scroll') return;
+                            try {
+                                if (typeof anim.updatePlaybackRate === 'function') anim.updatePlaybackRate(rate);
+                                else anim.playbackRate = rate;
+                            } catch (e) { /* ignore */ }
+                        });
+                    };
+                    row.addEventListener('pointerenter', () => setRate(0.22));
+                    row.addEventListener('pointerleave', () => setRate(1));
+                });
+            }
+
             // 离开视口自动暂停（CSS 里动画默认 paused，进入视口才 running）
             if ('IntersectionObserver' in window) {
                 const observer = new IntersectionObserver((entries) => {
@@ -529,7 +659,7 @@ document.addEventListener("DOMContentLoaded", () => {
             cards.forEach(card => observer.observe(card));
         },
 
-        // 「示例用户」名字逐字浮现（split-text）
+        // 「你的名字」名字逐字浮现（split-text）
         initSplitText() {
             const nameEl = document.querySelector('.name');
             if (!nameEl) return;
@@ -618,15 +748,81 @@ document.addEventListener("DOMContentLoaded", () => {
 
         initTheme() {
             this.themeToggle = document.getElementById('theme-toggle');
-            this.themeToggle.addEventListener('click', () => {
-                const current = document.documentElement.getAttribute('data-theme');
-                this.applyTheme(current === 'light' ? 'dark' : 'light', true);
-            });
-            let saved = null;
-            try { saved = localStorage.getItem('theme'); } catch (e) { /* ignore */ }
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            // 纯暗 / 纯白两套主题在所有视口都可用，并记住用户的选择；不再按屏幕宽度强制暗色
-            this.applyTheme(saved === 'light' || saved === 'dark' ? saved : (prefersDark ? 'dark' : 'light'));
+            this.themeMenu = document.getElementById('themeMenu');
+
+            // 主题模式：light / dark / system / sun（按日出日落）。默认跟随系统。
+            let mode = null, savedTheme = null;
+            try {
+                mode = localStorage.getItem('themeMode');
+                savedTheme = localStorage.getItem('theme');
+            } catch (e) { /* ignore */ }
+            if (!mode) mode = (savedTheme === 'light' || savedTheme === 'dark') ? savedTheme : 'system';
+            this.themeMode = mode;
+            this._sunTimes = null; // 由 fetchGeoData 填入 { sunrise, sunset }（毫秒时间戳）
+
+            try { this._mq = window.matchMedia('(prefers-color-scheme: dark)'); } catch (e) { this._mq = null; }
+
+            // 主题按钮 = 打开模式菜单（点按不再直接黑白翻转）
+            if (this.themeToggle && this.themeMenu) {
+                this.themeToggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const open = this.themeMenu.style.display !== 'block';
+                    this.themeMenu.style.display = open ? 'block' : 'none';
+                    this.themeToggle.setAttribute('aria-expanded', String(open));
+                });
+                this.themeMenu.querySelectorAll('[data-theme-mode]').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        this.themeMenu.style.display = 'none';
+                        this.themeToggle.setAttribute('aria-expanded', 'false');
+                        this.applyThemeMode(btn.dataset.themeMode, true);
+                    });
+                });
+                document.addEventListener('click', (e) => {
+                    if (!this.themeToggle.contains(e.target) && !this.themeMenu.contains(e.target)) {
+                        this.themeMenu.style.display = 'none';
+                        this.themeToggle.setAttribute('aria-expanded', 'false');
+                    }
+                });
+            }
+
+            // 跟随系统：系统主题变化时同步
+            if (this._mq) {
+                const onChange = () => { if (this.themeMode === 'system') this._resolveAndApply(false); };
+                if (this._mq.addEventListener) this._mq.addEventListener('change', onChange);
+                else if (this._mq.addListener) this._mq.addListener(onChange);
+            }
+
+            // 日出日落：每分钟重新判定一次
+            setInterval(() => { if (this.themeMode === 'sun') this._resolveAndApply(false); }, 60000);
+
+            this.applyThemeMode(this.themeMode, false);
+        },
+
+        // 依据当前模式计算 light/dark 并应用
+        _resolveAndApply(animate = false) {
+            let resolved;
+            if (this.themeMode === 'light') resolved = 'light';
+            else if (this.themeMode === 'dark') resolved = 'dark';
+            else if (this.themeMode === 'sun' && this._sunTimes) {
+                const now = Date.now();
+                resolved = (now >= this._sunTimes.sunrise && now < this._sunTimes.sunset) ? 'light' : 'dark';
+            } else {
+                resolved = (this._mq && this._mq.matches) ? 'dark' : 'light';
+            }
+            this.applyTheme(resolved, animate);
+        },
+
+        applyThemeMode(mode, animate = false) {
+            if (!['light', 'dark', 'system', 'sun'].includes(mode)) mode = 'system';
+            this.themeMode = mode;
+            try { localStorage.setItem('themeMode', mode); } catch (e) { /* ignore */ }
+            if (this.themeMenu) {
+                this.themeMenu.querySelectorAll('[data-theme-mode]').forEach(b => {
+                    b.classList.toggle('is-active', b.dataset.themeMode === mode);
+                });
+            }
+            this._resolveAndApply(animate);
         },
 
         applyTheme(theme, animate = false) {
@@ -655,16 +851,30 @@ document.addEventListener("DOMContentLoaded", () => {
             root.style.setProperty('--vt-x', `${x}px`);
             root.style.setProperty('--vt-y', `${y}px`);
             root.style.setProperty('--vt-r', `${radius}px`);
-            document.startViewTransition(commit);
+            try {
+                const vt = document.startViewTransition(commit);
+                // 页面隐藏时 transition 可能被浏览器中止并 reject，静默掉避免未捕获拒绝
+                if (vt) ['finished', 'ready', 'updateCallbackDone'].forEach(k => {
+                    if (vt[k] && vt[k].catch) vt[k].catch(() => {});
+                });
+            } catch (e) { commit(); }
         },
 
         initLanguage() {
             this.translations = {
-                zh: { name: "示例用户", contact: "联系方式", email: "example@example.com", footer: "当回忆失去了情感，便成了记忆", morning: "早上好", noon: "中午好", evening: "晚上好", from: "你好, 来自 {country} 的朋友", unknown: "你好, 陌生人", visitorFallback: "你好，朋友", weatherPrefix: "当前天气", weatherError: "天气加载失败", weatherFallback: "天气暂时没取到", apiKeyError: "API密钥配置错误", linkCopied: "链接已复制！", hobbyTitle: "爱好", hobbyMusic: "听音乐", loading: "加载中...", musicLoadError: "音乐加载失败", projectTitle: "我的项目", projectName: "弹幕 · 在线弹幕墙", projectDesc: "基于 danmu_api，支持多平台弹幕获取与播放", projectName2: "我的主页 · 开源", projectDesc2: "本站源码已开源至 GitHub，欢迎 Star", projectName3: "Spectroid 汉化 · 液态玻璃 UI", projectDesc3: "音频频谱分析仪汉化补丁，纯 Python 零依赖", projectName4: "光鸭磁力 · 油猴脚本", projectDesc4: "光鸭云盘磁力离线下载，网页端一键推送到云盘", projectName5: "123云盘磁力转存 · 油猴脚本", projectDesc5: "任意站点磁力链接一键转存至 123 云盘", projectName6: "DSH 对话回收站 · 插件", projectDesc6: "删除的对话先进 7 天回收站，随时可恢复", projectName7: "柔光分贝 · 安卓分贝仪", projectDesc7: "纯黑白液态玻璃风格的安卓分贝仪，实时测量、频谱与瀑布图（未校准估算）", projectName8: "更多项目 · GitHub", projectDesc8: "在 GitHub 查看全部开源作品" },
-                'zh-TW': { name: "示例用户", contact: "聯絡方式", email: "example@example.com", footer: "當回憶失去了情感，便成了記憶", morning: "早上好", noon: "中午好", evening: "晚上好", from: "你好, 來自 {country} 的朋友", unknown: "你好, 陌生人", visitorFallback: "你好，朋友", weatherPrefix: "當前天氣", weatherError: "天氣載入失敗", weatherFallback: "天氣暫時沒取到", apiKeyError: "API金鑰配置錯誤", linkCopied: "連結已複製！", hobbyTitle: "愛好", hobbyMusic: "聽音樂", loading: "載入中...", musicLoadError: "音樂載入失敗", projectTitle: "我的專案", projectName: "彈幕 · 線上彈幕牆", projectDesc: "基於 danmu_api，支援多平台彈幕獲取與播放", projectName2: "我的主頁 · 開源", projectDesc2: "本站原始碼已開源至 GitHub，歡迎 Star", projectName3: "Spectroid 漢化 · 液態玻璃 UI", projectDesc3: "音頻頻譜分析儀漢化補丁，純 Python 零依賴", projectName4: "光鴨磁力 · 油猴腳本", projectDesc4: "光鴨雲盤磁力離線下載，網頁一鍵推送到雲盤", projectName5: "123雲盤磁力轉存 · 油猴腳本", projectDesc5: "任意站點磁力連結一鍵轉存至 123 雲盤", projectName6: "DSH 對話回收站 · 擴充套件", projectDesc6: "刪除的對話先進 7 天回收站，隨時可恢復", projectName7: "柔光分貝 · 安卓分貝儀", projectDesc7: "純黑白液態玻璃風格的安卓分貝儀，即時測量、頻譜與瀑布圖（未校準估算）", projectName8: "更多專案 · GitHub", projectDesc8: "在 GitHub 查看全部開源作品" },
-                ja: { name: "示例用户", contact: "連絡先", email: "example@example.com", footer: "思い出が感情を失うと、記憶になる", morning: "おはよう", noon: "こんにちは", evening: "こんばんは", from: "{country} からの訪問者様、こんにちは", unknown: "こんにちは、見知らぬ方", visitorFallback: "こんにちは、ようこそ", weatherPrefix: "現在の天気", weatherError: "天気の読み込みに失敗しました", weatherFallback: "天気は取得できませんでした", apiKeyError: "APIキーの設定エラー", linkCopied: "リンクがコピーされました！", hobbyTitle: "趣味", hobbyMusic: "音楽鑑賞", loading: "読み込み中...", musicLoadError: "音楽の読み込みに失敗しました", projectTitle: "私のプロジェクト", projectName: "弾幕 · オンライン弾幕ウォール", projectDesc: "danmu_api ベース、多プラットフォームの弾幕取得に対応", projectName2: "私のホームページ · オープンソース", projectDesc2: "このサイトのソースコードを GitHub で公開中、Star よろしくお願いします", projectName3: "Spectroid 日本語化 · リキッドガラスUI", projectDesc3: "オーディオスペクトラムアナライザー日本語化パッチ、純Python依存なし", projectName4: "光鴨マグネット · ユーザースクリプト", projectDesc4: "光鴨クラウドのマグネットオフラインダウンロード、ワンクリックで保存", projectName5: "123クラウド磁力転送 · ユーザースクリプト", projectDesc5: "任意のサイトのマグネットリンクをワンクリックで 123 クラウドへ転送", projectName6: "DSH 会話ゴミ箱 · プラグイン", projectDesc6: "削除した会話は 7 日間ゴミ箱に保管、いつでも復元可能", projectName7: "柔光デシベル · Android デシベルメーター", projectDesc7: "白黒リキッドガラス調の Android デシベルメーター。リアルタイム測定、スペクトル・ウォーターフォール表示（未校正の推定値）", projectName8: "その他のプロジェクト · GitHub", projectDesc8: "GitHub でオープンソース作品をすべて見る" },
-                en: { name: "Example User", contact: "Contact", email: "example@example.com", footer: "When memories lose emotion, they become memory", morning: "Good morning", noon: "Good afternoon", evening: "Good evening", from: "Hello, friend from {country}", unknown: "Hello, stranger", visitorFallback: "Hello, friend", weatherPrefix: "Current weather", weatherError: "Failed to load weather", weatherFallback: "Weather unavailable", apiKeyError: "API key configuration error", linkCopied: "Link copied!", hobbyTitle: "Hobby", hobbyMusic: "Listening to Music", loading: "Loading...", musicLoadError: "Music load failed", projectTitle: "My Projects", projectName: "Danmu · Online Danmaku Wall", projectDesc: "Built on danmu_api, fetch danmaku from multiple platforms", projectName2: "My Homepage · Open Source", projectDesc2: "Source code of this site is open-sourced on GitHub, give it a Star", projectName3: "Spectroid L10n · Liquid Glass UI", projectDesc3: "Audio spectrum analyzer localization patch, pure Python, zero dependencies", projectName4: "Guangya Magnet · Userscript", projectDesc4: "Magnet offline download for Guangya Cloud Drive, one-click push", projectName5: "123Pan Magnet Transfer · Userscript", projectDesc5: "Save magnet links from any site to 123Pan in one click", projectName6: "DSH Conversation Recycle Bin · Plugin", projectDesc6: "Deleted conversations go to a 7-day recycle bin, restorable anytime", projectName7: "LumiDecibel · Android Decibel Meter", projectDesc7: "Monochrome liquid-glass Android decibel meter with live spectrum & waterfall charts (uncalibrated estimates)", projectName8: "More Projects · GitHub", projectDesc8: "Browse all open-source works on GitHub" }
+                zh: { name: "你的名字", contact: "联系方式", email: "example@example.com", footer: "当回忆失去了情感，便成了记忆", morning: "早上好", noon: "中午好", evening: "晚上好", from: "你好, 来自 {country} 的朋友", unknown: "你好, 陌生人", visitorFallback: "你好，朋友", weatherPrefix: "当前天气", weatherError: "天气加载失败", weatherFallback: "天气暂时没取到", apiKeyError: "API密钥配置错误", linkCopied: "链接已复制！", hobbyTitle: "爱好", hobbyMusic: "听音乐", loading: "加载中...", musicLoadError: "音乐加载失败", projectTitle: "我的项目", projectName: "弹幕 · 在线弹幕墙", projectDesc: "基于 danmu_api，支持多平台弹幕获取与播放", projectName2: "我的主页 · 开源", projectDesc2: "本站源码已开源至 GitHub，欢迎 Star", projectName3: "Spectroid 汉化 · 液态玻璃 UI", projectDesc3: "音频频谱分析仪汉化补丁，纯 Python 零依赖", projectName4: "光鸭磁力 · 油猴脚本", projectDesc4: "光鸭云盘磁力离线下载，网页端一键推送到云盘", projectName5: "123云盘磁力转存 · 油猴脚本", projectDesc5: "任意站点磁力链接一键转存至 123 云盘", projectName6: "DSH 对话回收站 · 插件", projectDesc6: "删除的对话先进 7 天回收站，随时可恢复", projectName7: "柔光分贝 · 安卓分贝仪", projectDesc7: "纯黑白液态玻璃风格的安卓分贝仪，实时测量、频谱与瀑布图（未校准估算）", projectName8: "更多项目 · GitHub", projectDesc8: "在 GitHub 查看全部开源作品" },
+                'zh-TW': { name: "你的名字", contact: "聯絡方式", email: "example@example.com", footer: "當回憶失去了情感，便成了記憶", morning: "早上好", noon: "中午好", evening: "晚上好", from: "你好, 來自 {country} 的朋友", unknown: "你好, 陌生人", visitorFallback: "你好，朋友", weatherPrefix: "當前天氣", weatherError: "天氣載入失敗", weatherFallback: "天氣暫時沒取到", apiKeyError: "API金鑰配置錯誤", linkCopied: "連結已複製！", hobbyTitle: "愛好", hobbyMusic: "聽音樂", loading: "載入中...", musicLoadError: "音樂載入失敗", projectTitle: "我的專案", projectName: "彈幕 · 線上彈幕牆", projectDesc: "基於 danmu_api，支援多平台彈幕獲取與播放", projectName2: "我的主頁 · 開源", projectDesc2: "本站原始碼已開源至 GitHub，歡迎 Star", projectName3: "Spectroid 漢化 · 液態玻璃 UI", projectDesc3: "音頻頻譜分析儀漢化補丁，純 Python 零依賴", projectName4: "光鴨磁力 · 油猴腳本", projectDesc4: "光鴨雲盤磁力離線下載，網頁一鍵推送到雲盤", projectName5: "123雲盤磁力轉存 · 油猴腳本", projectDesc5: "任意站點磁力連結一鍵轉存至 123 雲盤", projectName6: "DSH 對話回收站 · 擴充套件", projectDesc6: "刪除的對話先進 7 天回收站，隨時可恢復", projectName7: "柔光分貝 · 安卓分貝儀", projectDesc7: "純黑白液態玻璃風格的安卓分貝儀，即時測量、頻譜與瀑布圖（未校準估算）", projectName8: "更多專案 · GitHub", projectDesc8: "在 GitHub 查看全部開源作品" },
+                ja: { name: "你的名字", contact: "連絡先", email: "example@example.com", footer: "思い出が感情を失うと、記憶になる", morning: "おはよう", noon: "こんにちは", evening: "こんばんは", from: "{country} からの訪問者様、こんにちは", unknown: "こんにちは、見知らぬ方", visitorFallback: "こんにちは、ようこそ", weatherPrefix: "現在の天気", weatherError: "天気の読み込みに失敗しました", weatherFallback: "天気は取得できませんでした", apiKeyError: "APIキーの設定エラー", linkCopied: "リンクがコピーされました！", hobbyTitle: "趣味", hobbyMusic: "音楽鑑賞", loading: "読み込み中...", musicLoadError: "音楽の読み込みに失敗しました", projectTitle: "私のプロジェクト", projectName: "弾幕 · オンライン弾幕ウォール", projectDesc: "danmu_api ベース、多プラットフォームの弾幕取得に対応", projectName2: "私のホームページ · オープンソース", projectDesc2: "このサイトのソースコードを GitHub で公開中、Star よろしくお願いします", projectName3: "Spectroid 日本語化 · リキッドガラスUI", projectDesc3: "オーディオスペクトラムアナライザー日本語化パッチ、純Python依存なし", projectName4: "光鴨マグネット · ユーザースクリプト", projectDesc4: "光鴨クラウドのマグネットオフラインダウンロード、ワンクリックで保存", projectName5: "123クラウド磁力転送 · ユーザースクリプト", projectDesc5: "任意のサイトのマグネットリンクをワンクリックで 123 クラウドへ転送", projectName6: "DSH 会話ゴミ箱 · プラグイン", projectDesc6: "削除した会話は 7 日間ゴミ箱に保管、いつでも復元可能", projectName7: "柔光デシベル · Android デシベルメーター", projectDesc7: "白黒リキッドガラス調の Android デシベルメーター。リアルタイム測定、スペクトル・ウォーターフォール表示（未校正の推定値）", projectName8: "その他のプロジェクト · GitHub", projectDesc8: "GitHub でオープンソース作品をすべて見る" },
+                en: { name: "Your Name", contact: "Contact", email: "example@example.com", footer: "When memories lose emotion, they become memory", morning: "Good morning", noon: "Good afternoon", evening: "Good evening", from: "Hello, friend from {country}", unknown: "Hello, stranger", visitorFallback: "Hello, friend", weatherPrefix: "Current weather", weatherError: "Failed to load weather", weatherFallback: "Weather unavailable", apiKeyError: "API key configuration error", linkCopied: "Link copied!", hobbyTitle: "Hobby", hobbyMusic: "Listening to Music", loading: "Loading...", musicLoadError: "Music load failed", projectTitle: "My Projects", projectName: "Danmu · Online Danmaku Wall", projectDesc: "Built on danmu_api, fetch danmaku from multiple platforms", projectName2: "My Homepage · Open Source", projectDesc2: "Source code of this site is open-sourced on GitHub, give it a Star", projectName3: "Spectroid L10n · Liquid Glass UI", projectDesc3: "Audio spectrum analyzer localization patch, pure Python, zero dependencies", projectName4: "Guangya Magnet · Userscript", projectDesc4: "Magnet offline download for Guangya Cloud Drive, one-click push", projectName5: "123Pan Magnet Transfer · Userscript", projectDesc5: "Save magnet links from any site to 123Pan in one click", projectName6: "DSH Conversation Recycle Bin · Plugin", projectDesc6: "Deleted conversations go to a 7-day recycle bin, restorable anytime", projectName7: "LumiDecibel · Android Decibel Meter", projectDesc7: "Monochrome liquid-glass Android decibel meter with live spectrum & waterfall charts (uncalibrated estimates)", projectName8: "More Projects · GitHub", projectDesc8: "Browse all open-source works on GitHub" }
             };
+            // 新增 UI 文案（主题模式 / 播放模式 / 访客 / 拖拽导入），四语补齐
+            const extraText = {
+                zh: { themeLight: '浅色', themeDark: '深色', themeSystem: '跟随系统', themeSun: '日出日落', dropHint: '拖入音频文件即可播放', modeOrder: '顺序播放', modeOne: '单曲循环', modeShuffle: '随机播放', visitors: '访问', visitorUnit: '次', playmodeLabel: '播放模式' },
+                'zh-TW': { themeLight: '淺色', themeDark: '深色', themeSystem: '跟隨系統', themeSun: '日出日落', dropHint: '拖入音頻檔即可播放', modeOrder: '順序播放', modeOne: '單曲循環', modeShuffle: '隨機播放', visitors: '訪問', visitorUnit: '次', playmodeLabel: '播放模式' },
+                ja: { themeLight: 'ライト', themeDark: 'ダーク', themeSystem: 'システムに従う', themeSun: '日の出・日の入り', dropHint: '音声ファイルをドロップして再生', modeOrder: '順番再生', modeOne: '1曲リピート', modeShuffle: 'シャッフル', visitors: '訪問', visitorUnit: '回', playmodeLabel: '再生モード' },
+                en: { themeLight: 'Light', themeDark: 'Dark', themeSystem: 'System', themeSun: 'Sunrise/Sunset', dropHint: 'Drop audio files to play', modeOrder: 'In order', modeOne: 'Repeat one', modeShuffle: 'Shuffle', visitors: 'Visits', visitorUnit: '', playmodeLabel: 'Play mode' }
+            };
+            Object.keys(extraText).forEach(l => Object.assign(this.translations[l], extraText[l]));
             this.currentLang = "zh";
             this.visitorCountry = null;
             this.weatherData = null;
@@ -758,6 +968,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 this.updateWeatherInfo();
                 this.updateIpGreeting();
             }
+            if (typeof this._renderVisitor === 'function' && this._visitorCount != null) this._renderVisitor(this._visitorCount);
+            if (typeof this._applyPlayMode === 'function') this._applyPlayMode();
         },
 
         fetchWithTimeout(url, ms = 8000) {
@@ -823,7 +1035,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (lat !== null && lon !== null) {
                 try {
                     const w = await this.fetchWithTimeout(
-                        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&timezone=auto`,
+                        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto`,
                         6000
                     );
                     const wd = await w.json();
@@ -831,6 +1043,16 @@ document.addEventListener("DOMContentLoaded", () => {
                     this.weatherData = cur
                         ? { temp: cur.temperature_2m, weatherCode: cur.weather_code, isDay: cur.is_day === 1 }
                         : { error: true };
+                    // 日出日落（按用户所在时区返回本地时间字符串），用于「日出日落自动主题」
+                    const d = wd && wd.daily;
+                    if (d && d.sunrise && d.sunset && d.sunrise[0] && d.sunset[0]) {
+                        const sr = Date.parse(d.sunrise[0]);
+                        const ss = Date.parse(d.sunset[0]);
+                        if (!isNaN(sr) && !isNaN(ss)) {
+                            this._sunTimes = { sunrise: sr, sunset: ss };
+                            if (this.themeMode === 'sun') this._resolveAndApply(false);
+                        }
+                    }
                 } catch (e) {
                     this.weatherData = { error: true };
                 }
@@ -848,10 +1070,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (this.weatherData === null) return;
             if (this.weatherData.error) {
                 // 取不到天气也保留这一行：整行收起会让 stats 卡塌成一行，
-                // 首屏右侧的高度跟着抖。改成一句弱化的静态兜底。
+                // 首屏右侧的高度跟着抖。改成细线骨架占位 + 一句弱化的静态兜底。
                 el.style.display = '';
                 el.classList.add('is-fallback');
-                el.innerHTML = `<i class="fa-solid fa-cloud"></i> ${dict.weatherFallback}`;
+                el.innerHTML = `<i class="fa-solid fa-cloud"></i> <span class="skl-line" style="width:110px;margin-right:8px"></span><span style="opacity:.62;font-size:.82em">${dict.weatherFallback}</span>`;
                 return;
             }
             el.style.display = '';
@@ -871,7 +1093,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!this.visitorCountry) {
                 el.style.display = '';
                 el.classList.add('is-fallback');
-                el.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${dict.visitorFallback}`;
+                el.innerHTML = `<i class="fa-solid fa-location-dot"></i> <span class="skl-line" style="width:100px;margin-right:8px"></span><span style="opacity:.62;font-size:.82em">${dict.visitorFallback}</span>`;
                 return;
             }
             el.style.display = '';
@@ -1346,9 +1568,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 const parts = track.title.split('-');
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: parts[0] ? parts[0].trim() : track.title,
-                    artist: '示例用户',
-                    album: '示例用户的音乐集',
-                    artwork: [{ src: 'touxiang.PNG', sizes: '1416x1229', type: 'image/png' }]
+                    artist: '你的名字',
+                    album: '你的名字的音乐集',
+                    artwork: [{ src: 'touxiang.webp', sizes: '1416x1229', type: 'image/webp' }]
                 });
             }
         },
@@ -1375,6 +1597,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const totalTimeEl = document.querySelector('.total-time');
 
             const muteBtn = document.querySelector('.mute-btn');
+            const playmodeBtn = document.getElementById('playmode-btn');
 
             const musicIconAnim = document.querySelector('.music-icon-anim');
             const playlistBtn = document.getElementById('playlist-btn');
@@ -1398,7 +1621,8 @@ document.addEventListener("DOMContentLoaded", () => {
             };
 
             const updatePlayState = (isPlaying) => {
-                playPauseBtn.innerHTML = isPlaying ? '<i class="fas fa-pause"></i>' : '<i class="fas fa-play"></i>';
+                playPauseBtn.classList.toggle('is-playing', isPlaying);
+                playPauseBtn.setAttribute('aria-label', isPlaying ? '暂停' : '播放');
                 if (musicIconAnim) {
                     musicIconAnim.style.opacity = isPlaying ? '1' : '0.4';
                     musicIconAnim.querySelectorAll('span').forEach(bar => {
@@ -1407,7 +1631,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
                 const musicCard = document.querySelector('.music-card');
                 if (musicCard) musicCard.classList.toggle('playing', isPlaying);
-                document.title = isPlaying ? `▶ ${this.playlist[this.currentTrackIndex].title}` : "示例用户 | 动态交互式个人主页";
+                document.title = isPlaying ? `▶ ${this.playlist[this.currentTrackIndex].title}` : "你的名字 | 动态交互式个人主页";
             };
 
             const playTrack = (index) => {
@@ -1420,7 +1644,43 @@ document.addEventListener("DOMContentLoaded", () => {
                     });
                 }
             };
-            const playNext = () => playTrack((this.currentTrackIndex + 1) % this.playlist.length);
+            // 播放模式：顺序 / 单曲循环 / 随机（小图标按钮，状态持久化）
+            const PLAY_MODE_KEY = 'xsf_play_mode';
+            this.playMode = 'order';
+            try { const m = localStorage.getItem(PLAY_MODE_KEY); if (['order', 'one', 'shuffle'].includes(m)) this.playMode = m; } catch (e) { /* ignore */ }
+            const applyPlayMode = () => {
+                if (!playmodeBtn) return;
+                const dict = (this.translations && this.translations[this.currentLang]) || {};
+                const iconMap = { order: 'fa-arrow-right-long', one: 'fa-repeat-1', shuffle: 'fa-shuffle' };
+                const labelMap = { order: dict.modeOrder || '顺序播放', one: dict.modeOne || '单曲循环', shuffle: dict.modeShuffle || '随机播放' };
+                playmodeBtn.dataset.mode = this.playMode;
+                playmodeBtn.innerHTML = `<i class="fas ${iconMap[this.playMode]}" aria-hidden="true"></i>`;
+                const label = `${dict.playmodeLabel || '播放模式'}：${labelMap[this.playMode]}`;
+                playmodeBtn.title = label;
+                playmodeBtn.setAttribute('aria-label', label);
+            };
+            this._applyPlayMode = applyPlayMode;
+            if (playmodeBtn) {
+                playmodeBtn.addEventListener('click', () => {
+                    const order = ['order', 'one', 'shuffle'];
+                    this.playMode = order[(order.indexOf(this.playMode) + 1) % order.length];
+                    try { localStorage.setItem(PLAY_MODE_KEY, this.playMode); } catch (e) { /* ignore */ }
+                    applyPlayMode();
+                });
+            }
+            applyPlayMode();
+
+            const playNext = () => {
+                const n = this.playlist.length;
+                if (n <= 1) { playTrack(0); return; }
+                if (this.playMode === 'shuffle') {
+                    let i = this.currentTrackIndex;
+                    while (i === this.currentTrackIndex) i = Math.floor(Math.random() * n);
+                    playTrack(i);
+                    return;
+                }
+                playTrack((this.currentTrackIndex + 1) % n);
+            };
             const playPrev = () => playTrack((this.currentTrackIndex - 1 + this.playlist.length) % this.playlist.length);
 
             if ('mediaSession' in navigator) {
@@ -1503,7 +1763,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
             audio.addEventListener('play', () => { updatePlayState(true); this.saveState(); });
             audio.addEventListener('pause', () => { updatePlayState(false); this.saveState(); });
-            audio.addEventListener('ended', playNext);
+            audio.addEventListener('ended', () => {
+                if (this.playMode === 'one') { audio.currentTime = 0; audio.play().catch(() => {}); }
+                else playNext();
+            });
 
             // 点歌词跳转到那一句（QQ 音乐 / 主流播放器都有的习惯操作）。
             // 事件挂在滚动容器上做委托，切歌重渲染歌词后依然有效。
@@ -1576,15 +1839,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
             progressBarContainer.addEventListener('pointerdown', (e) => {
                 isDraggingProgress = true;
+                progressBarContainer.classList.add('is-dragging');
                 progressBarContainer.setPointerCapture(e.pointerId);
                 updateProgressFromEvent(e);
             });
             progressBarContainer.addEventListener('pointermove', (e) => { if (isDraggingProgress) updateProgressFromEvent(e); });
-            progressBarContainer.addEventListener('pointerup', (e) => {
+            const endProgressDrag = (e) => {
+                if (!isDraggingProgress) return;
                 isDraggingProgress = false;
-                progressBarContainer.releasePointerCapture(e.pointerId);
+                progressBarContainer.classList.remove('is-dragging');
+                try { progressBarContainer.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
                 this.saveState();
-            });
+            };
+            progressBarContainer.addEventListener('pointerup', endProgressDrag);
+            progressBarContainer.addEventListener('pointercancel', endProgressDrag);
 
             // 静音键只有两种状态：正常音量（喇叭）/ 已静音（喇叭打叉）
             const syncMuteUi = () => {

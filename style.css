@@ -30,8 +30,8 @@
   --accent-glow: rgba(0, 0, 0, 0.14);
   --monitor: #171717;
 
-  --canvas-surface: #f6f6f6;
-  --canvas-surface-hover: #efefef;
+  --canvas-surface: #f8f8f8;
+  --canvas-surface-hover: #f1f1f1;
   --canvas-border: rgba(0, 0, 0, 0.08);
   --canvas-border-strong: rgba(0, 0, 0, 0.18);
   --canvas-hover: rgba(0, 0, 0, 0.05);
@@ -51,8 +51,8 @@
   --canvas-icon-hover: #e2e2e2;
   --canvas-icon-border: rgba(0, 0, 0, 0.04);
   --canvas-icon-border-hover: rgba(0, 0, 0, 0.12);
-  --canvas-tile-bg: #ffffff;
-  --canvas-tile-hover: #f0f0f0;
+  --canvas-tile-bg: #f2f2f2;
+  --canvas-tile-hover: #eaeaea;
   --canvas-tile-border: rgba(0, 0, 0, 0.08);
   --canvas-tile-border-hover: rgba(0, 0, 0, 0.16);
   --canvas-tile-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
@@ -74,8 +74,8 @@
   --accent-glow: rgba(255, 255, 255, 0.18);
   --monitor: #fafafa;
 
-  --canvas-surface: #141414;
-  --canvas-surface-hover: #1b1b1b;
+  --canvas-surface: #111111;
+  --canvas-surface-hover: #191919;
   --canvas-border: rgba(255, 255, 255, 0.08);
   --canvas-border-strong: rgba(255, 255, 255, 0.18);
   --canvas-hover: rgba(255, 255, 255, 0.06);
@@ -2760,4 +2760,336 @@ html[data-theme] .project-marquee {
 .cursor-ring.is-active {
   border-color: var(--text-primary) !important;
   background-color: color-mix(in srgb, var(--text-primary) 8%, transparent) !important;
+}
+
+
+/* ============================================================
+   精修层 · 质感 / 微动效 / 微氛围（2026-12）
+   在 Canvas UI 纯黑白框架内继续打磨，不引入彩色元素。
+   1) 灰阶分层：页面底 → 主面板 → 次级卡片，三级材质 + 极淡内阴影
+   2) 圆角分级：大卡 20 / 小元素 12 / 胶囊 999，并渐进启用 squircle
+   3) 排版：Inter + 系统中文栈、字重/字距/行高分级
+   4) 微氛围：暗色一层 3%~5% 径向光晕 + 极细噪点（几乎看不见）
+   ============================================================ */
+
+/* ---------- 0. 三级材质的「内阴影」token（暗 / 亮各一份） ---------- */
+[data-theme="dark"] {
+  --panel-inset: inset 0 1px 0 rgba(255, 255, 255, 0.045), inset 0 0 0 1px rgba(255, 255, 255, 0.015);
+  --panel-inset-hover: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+[data-theme="light"] {
+  --panel-inset: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(0, 0, 0, 0.015);
+  --panel-inset-hover: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(0, 0, 0, 0.02);
+}
+
+/* ---------- 1. 主面板：三级灰阶 + 凹陷内阴影 + 连续曲率 ---------- */
+html[data-theme] .grid-item {
+  border-radius: 1.25rem !important;               /* 大卡片 20px */
+  box-shadow: var(--canvas-shadow), var(--panel-inset) !important;
+  corner-shape: squircle;                           /* 支持的新浏览器 → 超椭圆连续曲率，不支持的自动忽略 */
+  transition: background-color 0.3s ease, border-color 0.2s ease,
+              box-shadow 0.3s cubic-bezier(0.23, 1, 0.32, 1), transform 0.1s ease-out !important;
+}
+
+html[data-theme] .grid-item:hover {
+  box-shadow: var(--canvas-shadow-hover), var(--panel-inset-hover) !important;
+}
+
+/* ---------- 2. 圆角分级：小元素 12px / 次级卡片 16px / 胶囊 999px ---------- */
+html[data-theme] .stat-item,
+html[data-theme] .glass-dock .control-btn,
+html[data-theme] .project-marquee .project-link-icon,
+html[data-theme] .project-marquee .project-arrow {
+  border-radius: 0.75rem !important;               /* 按钮 / 小元素 12px */
+}
+
+html[data-theme] .project-marquee .project-link {
+  border-radius: 1rem !important;                  /* 次级卡片 16px */
+  corner-shape: squircle;
+}
+
+html[data-theme] .email {
+  border-radius: 999px !important;                 /* 胶囊 999px */
+}
+
+/* 次级卡片（状态条）套用第三级材质：比主面板再沉/浅一档 + 发丝描边，形成「底→面板→卡片」层次 */
+html[data-theme] .stat-item {
+  background: var(--canvas-tile-bg) !important;
+  border: 1px solid var(--canvas-tile-border) !important;
+}
+html[data-theme] .stat-item:hover {
+  background: var(--canvas-tile-hover) !important;
+  border-color: var(--canvas-tile-border-hover) !important;
+}
+
+/* ---------- 3. 排版：字体栈 + 字重字距行高分级 ---------- */
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+               'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif !important;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+}
+
+/* 大标题：700 / -0.02em（已在 .name 上，这里统一兜底 Canvas 覆写里的 600） */
+html[data-theme] .name {
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+
+/* 辅助文字：更轻、字距略放宽，拉开层级 */
+.music-artist,
+.project-desc,
+.footer-copyright,
+.time-display {
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 4. 主按钮：实色 + 发丝描边 → 悬停微亮外发光 → 按压下陷 ---------- */
+html[data-theme] .email {
+  border: 1px solid var(--canvas-border-strong) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  transition: background-color 0.2s ease, box-shadow 0.25s ease,
+              transform 0.16s var(--spring-smooth), filter 0.2s ease !important;
+}
+html[data-theme] .email:hover {
+  box-shadow: 0 0 0 1px var(--canvas-border-strong),
+              0 0 16px -4px var(--accent-glow),
+              inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  filter: brightness(1.05);
+}
+html[data-theme] .email:active {
+  transform: scale(0.96) !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+  filter: none;
+}
+
+html[data-theme] .play-pause-btn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  transition: transform 0.28s var(--spring-bounce), box-shadow 0.3s ease, filter 0.2s ease !important;
+}
+html[data-theme] .play-pause-btn:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 0 0 1px var(--canvas-border-strong),
+              0 0 18px -4px var(--accent-glow),
+              inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+}
+html[data-theme] .play-pause-btn:active {
+  transform: scale(0.96) !important;
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.35) !important;
+  filter: none;
+}
+
+/* ---------- 5. 播放/暂停图标：双层叠加 + 形变过渡（替代硬切换） ---------- */
+.play-pause-btn { position: relative; }
+.play-pause-btn i.pp-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: opacity 0.2s ease, transform 0.3s var(--spring-bounce);
+}
+.play-pause-btn .pp-play  { opacity: 1; transform: scale(1) rotate(0deg); }
+.play-pause-btn .pp-pause { opacity: 0; transform: scale(0.55) rotate(-30deg); }
+.play-pause-btn.is-playing .pp-play  { opacity: 0; transform: scale(0.55) rotate(30deg); }
+.play-pause-btn.is-playing .pp-pause { opacity: 1; transform: scale(1) rotate(0deg); }
+@media (prefers-reduced-motion: reduce) {
+  .play-pause-btn i.pp-icon { transition: opacity 0.01ms linear; }
+}
+
+/* ---------- 6. 进度条拖动：手柄放大 1.2 + 填充条微发光 ---------- */
+.progress-bar-container.is-dragging .progress-track { height: 5px; }
+.progress-bar-container.is-dragging .progress-bar::after {
+  transform: translateY(-50%) scale(1.2);
+}
+.progress-bar-container.is-dragging .progress-bar {
+  box-shadow: 0 0 14px var(--accent-glow) !important;
+}
+
+/* ---------- 7. 项目墙：悬停轻微放大 + 整行减速（不再硬暂停） ---------- */
+html[data-theme] .project-marquee .project-link:hover,
+html[data-theme] .project-marquee .project-link:focus-visible {
+  transform: translateY(-4px) scale(1.02) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  /* 覆盖旧「悬停直接暂停」：改为保持运行，由 JS 用 updatePlaybackRate 平滑减速 */
+  .project-marquee.is-ready .project-marquee-row:hover .project-marquee-track {
+    animation-play-state: running !important;
+  }
+}
+/* 触屏端：给项目墙一条细滚动指示条，让用户感知内容长度 */
+@media (hover: none), (pointer: coarse) {
+  .project-marquee .project-marquee-row,
+  .project-marquee.is-ready .project-marquee-row {
+    scrollbar-width: thin;
+    scrollbar-color: var(--canvas-border-strong) transparent;
+  }
+  .project-marquee .project-marquee-row::-webkit-scrollbar { display: block; height: 3px; }
+  .project-marquee .project-marquee-row::-webkit-scrollbar-track { background: transparent; }
+  .project-marquee .project-marquee-row::-webkit-scrollbar-thumb {
+    background: var(--canvas-border-strong);
+    border-radius: 999px;
+  }
+}
+
+/* ---------- 8. 微氛围感风：暗色径向光晕 + 极细噪点（3%~5%） ---------- */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 1;                 /* 在页面底之上、主内容(main z-index:2)之下 */
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+[data-theme="dark"] .ambient {
+  background:
+    radial-gradient(120% 78% at 50% -8%, rgba(255, 255, 255, 0.05), transparent 62%),
+    radial-gradient(90% 70% at 100% 108%, rgba(255, 255, 255, 0.03), transparent 60%);
+}
+[data-theme="light"] .ambient {
+  background: radial-gradient(120% 78% at 50% -8%, rgba(0, 0, 0, 0.022), transparent 62%);
+}
+.ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;             /* 暗色 3.5% 极细噪点 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+[data-theme="light"] .ambient::after { opacity: 0.02; }
+@media (prefers-reduced-motion: reduce) {
+  .ambient { transition: none; }
+}
+
+/* ---------- 9. 骨架屏：统一成 1px~2px 细线灰条 ---------- */
+.skeleton {
+  height: 2px !important;
+  margin: 0.55em 0;
+  border-radius: 2px !important;
+  background: linear-gradient(90deg, var(--canvas-border) 25%, var(--canvas-border-strong) 37%, var(--canvas-border) 63%) !important;
+  background-size: 400% 100% !important;
+  animation: skeleton-loading 1.4s ease infinite;
+}
+.skl-line {
+  display: inline-block;
+  height: 1px;
+  vertical-align: middle;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--canvas-border) 25%, var(--canvas-border-strong) 37%, var(--canvas-border) 63%);
+  background-size: 400% 100%;
+  animation: skeleton-loading 1.4s ease infinite;
+}
+
+/* ---------- 10. 播放模式按钮（顺序 / 单曲 / 随机） ---------- */
+.playmode-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.26s var(--spring-bounce), background 0.2s ease,
+              border-color 0.2s ease, color 0.2s ease;
+}
+.playmode-btn:hover {
+  color: var(--text-primary);
+  background: var(--canvas-hover);
+  border-color: var(--canvas-border);
+  transform: translateY(-1px);
+}
+.playmode-btn:active { transform: scale(0.94); }
+.playmode-btn[data-mode="one"],
+.playmode-btn[data-mode="shuffle"] { color: var(--text-primary); }
+
+/* ---------- 11. 主题模式菜单（复用 .lang-menu 的可视语言，加个当前项高亮） ---------- */
+.theme-switcher { position: relative; }
+.theme-menu { min-width: 152px; }
+.lang-menu button.is-active,
+.theme-menu button.is-active {
+  color: var(--text-primary) !important;
+  background: var(--canvas-hover) !important;
+}
+
+/* ---------- 12. Bento 补充：极简社交图标阵列 + 访客计数 ---------- */
+.social-row {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-top: 0.35rem;
+}
+.social-link {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+  color: var(--text-secondary);
+  background: var(--canvas-icon-bg);
+  border: 1px solid var(--canvas-icon-border);
+  text-decoration: none;
+  font-size: 0.85rem;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.26s var(--spring-bounce);
+}
+.social-link:hover {
+  color: var(--text-primary);
+  background: var(--canvas-icon-hover);
+  border-color: var(--canvas-icon-border-hover);
+  transform: translateY(-1px);
+}
+.visitor-count {
+  margin-top: 0.55rem;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 13. 拖拽导入：文件拖入提示层 ---------- */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.drop-overlay.show { display: flex; }
+.drop-overlay-inner {
+  border: 1px dashed var(--canvas-border-strong);
+  border-radius: 1rem;
+  padding: 2rem 3rem;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+  background: var(--canvas-surface);
+}
+
+/* ---------- 14. 无障碍收尾：统一焦点环（1px 虚线，低特异性，不覆盖已有专属焦点样式） ---------- */
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible,
+input:focus-visible {
+  outline: 1px dashed var(--text-primary);
+  outline-offset: 3px;
+}
+
+/* ---------- 15. 小屏：播放模式按钮尺寸同步 ---------- */
+@media (max-width: 560px) {
+  .playmode-btn { width: 34px; height: 34px; }
 }
